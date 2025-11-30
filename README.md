@@ -1,20 +1,25 @@
 # Blue/Green Deployment Lab — Kubernetes (k3d + Codespaces)
 
 Application: **Chontaduroholics**  
-Versions: `0.0.1`, `0.0.2`, `0.0.3`  
-Environment: GitHub Codespaces + k3d
+Versions used in this lab: `0.0.1`, `0.0.2`, `0.0.3`
 
-## Objective
+---
+
+# 🎯 Objective
 
 This lab teaches students how to:
 
-- Deploy multiple versions of the same application in Kubernetes
-- Route traffic between versions using a Blue/Green strategy
-- Perform zero-downtime switches between deployments
-- Validate a new version before going live
-- Roll back instantly without deleting resources
+- Deploy multiple versions of an application in Kubernetes  
+- Use the Blue/Green deployment pattern  
+- Switch production traffic with zero downtime  
+- Understand how Blue/Green **roles alternate**  
+- Perform updates 0.0.1 → 0.0.2 → 0.0.3  
+- Roll back instantly  
+- Test each version through port-forward
 
-## Folder Structure
+---
+
+# 📁 Folder Structure
 
 ```
 k8s/
@@ -23,9 +28,9 @@ k8s/
  └── service.yaml
 ```
 
-## 1. Blue Deployment (Production Version)
+---
 
-File: `k8s/deployment-blue.yaml`
+# 1️⃣ Blue Deployment (Production 0.0.1)
 
 ```yaml
 apiVersion: apps/v1
@@ -54,9 +59,9 @@ spec:
             - containerPort: 80
 ```
 
-## 2. Green Deployment (New Version, No Traffic)
+---
 
-File: `k8s/deployment-green.yaml`
+# 2️⃣ Green Deployment (Next Version 0.0.2)
 
 ```yaml
 apiVersion: apps/v1
@@ -85,17 +90,15 @@ spec:
             - containerPort: 80
 ```
 
-## 3. Service (Traffic Controller)
+---
 
-File: `k8s/service.yaml`
+# 3️⃣ Service (Traffic Router)
 
 ```yaml
 apiVersion: v1
 kind: Service
 metadata:
   name: chontaduroholics-service
-  labels:
-    app: chontaduroholics
 spec:
   type: ClusterIP
   selector:
@@ -104,68 +107,137 @@ spec:
   ports:
     - port: 80
       targetPort: 80
-      protocol: TCP
 ```
 
-## 4. Apply the Manifests
+---
+
+# 4️⃣ Apply Manifests
 
 ```
-kubectl apply -f k8s/deployment-blue.yaml
-kubectl apply -f k8s/deployment-green.yaml
-kubectl apply -f k8s/service.yaml
+kubectl apply -f k8s/
 kubectl get pods
-kubectl get svc
 ```
 
-## 5. Expose the App
+---
+
+# 5️⃣ Expose Production (Blue: 0.0.1)
 
 ```
 kubectl port-forward svc/chontaduroholics-service 8080:80
 ```
 
-Open: http://localhost:8080
+Visit: http://localhost:8080  
+✔ You should see **version 0.0.1**
 
-## 6. Activate Green (No Traffic Yet)
+---
+
+# 6️⃣ Activate Green (0.0.2)
 
 ```
-kubectl scale deployment chontaduroholics-green --replicas=2
+kubectl scale deployment/chontaduroholics-green --replicas=2
 kubectl get pods
 ```
 
-## 7. Switch Blue ➜ Green
+➡ This prepares Green but **does not receive traffic yet**.
+
+---
+
+# 7️⃣ Switch Traffic (Blue → Green)
 
 ```
-kubectl edit svc/chontaduroholics-service
+kubectl patch svc chontaduroholics-service   --type='merge'   -p '{"spec":{"selector":{"color":"green"}}}'
 ```
 
-Change selector:
-
+### 🔁 Restart port-forward (required)
 ```
-color: blue → color: green
-```
-
-## 8. Update Green to Version 0.0.3
-
-```
-kubectl set image deployment/chontaduroholics-green \
-  chontaduroholics=fredyball/chontaduroholics-app:0.0.3
+kubectl port-forward svc/chontaduroholics-service 8080:80
 ```
 
-## 9. Rollback (Green ➜ Blue)
+Now accessing http://localhost:8080 shows **version 0.0.2**.
+
+---
+
+# 🔵🟢 Version Role Rotation Explained
+
+Before switch:
+```
+Blue  = 0.0.1 (production)
+Green = 0.0.2 (staging)
+```
+
+After switch:
+```
+Blue  = 0.0.1 (idle)
+Green = 0.0.2 (production)
+```
+
+➡ Green becomes the new “production baseline”.
+
+Next release will update **Blue**.
+
+---
+
+# 8️⃣ Update Blue for Next Release (0.0.3)
 
 ```
-kubectl edit svc/chontaduroholics-service
+kubectl set image deployment/chontaduroholics-blue   chontaduroholics=fredyball/chontaduroholics-app:0.0.3
+kubectl scale deployment/chontaduroholics-blue --replicas=2
 ```
 
-Change:
+Now:
 
 ```
-color: green → color: blue
+Green (production) = 0.0.2
+Blue  (staging)    = 0.0.3
 ```
 
-## Summary
+---
 
-Blue = current production  
-Green = next version  
-Switch traffic with a simple label change  
-Rollback instantly  
+# 9️⃣ Switch Traffic (Green → Blue)
+
+```
+kubectl patch svc chontaduroholics-service   --type='merge'   -p '{"spec":{"selector":{"color":"blue"}}}'
+```
+
+### 🔁 Restart port-forward (required)
+```
+kubectl port-forward svc/chontaduroholics-service 8080:80
+```
+
+Now version 0.0.3 is production.
+
+---
+
+# 🔟 Rollback (Blue → Green)
+
+If something breaks:
+
+```
+kubectl patch svc chontaduroholics-service   --type='merge'   -p '{"spec":{"selector":{"color":"green"}}}'
+```
+
+### 🔁 Restart port-forward (required)
+```
+kubectl port-forward svc/chontaduroholics-service 8080:80
+```
+
+Production returns to version 0.0.2.
+
+---
+
+# 🧠 Final Summary Table
+
+| Step | Blue | Green | Production |
+|------|------|--------|-------------|
+| Start | 0.0.1 | — | Blue |
+| Deploy 0.0.2 | 0.0.1 | 0.0.2 | Blue |
+| Switch | 0.0.1 | 0.0.2 | **Green** |
+| Deploy 0.0.3 | 0.0.3 | 0.0.2 | Green |
+| Switch | 0.0.3 | 0.0.2 | **Blue** |
+
+✔ Zero downtime  
+✔ Safe staging environment  
+✔ Instant rollbacks  
+✔ Roles alternate each release  
+✔ Port-forward restarted after every switch  
+
