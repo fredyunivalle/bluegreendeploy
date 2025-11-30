@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chontaduroholics-blue
+  labels:
+    app: chontaduroholics
+    color: blue
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: chontaduroholics
+      color: blue
+  template:
+    metadata:
+      labels:
+        app: chontaduroholics
+        color: blue
+    spec:
+      containers:
+        - name: chontaduroholics
+          image: fredyball/chontaduroholics-app:0.0.1   # v1 en producción
+          ports:
+            - containerPort: 80

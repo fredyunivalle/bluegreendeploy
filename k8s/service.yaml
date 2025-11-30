@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: chontaduroholics-service
+  labels:
+    app: chontaduroholics
+spec:
+  type: ClusterIP
+  selector:
+    app: chontaduroholics
+    color: blue   # 🔵 TODO EL TRÁFICO VA A BLUE AL INICIO
+  ports:
+    - port: 80
+      targetPort: 80
+      protocol: TCP
